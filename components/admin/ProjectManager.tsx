@@ -1,412 +1,264 @@
-// "use client";
+"use client";
 
-// import { useCallback, useEffect, useState } from "react";
-// import Image from "next/image";
-// import {
-//   Plus,
-//   Pencil,
-//   Trash2,
-//   X,
-//   ExternalLink,
-//   FolderKanban,
-//   Loader2,
-// } from "lucide-react";
-// import { FaGithub } from "react-icons/fa";
+import { FormEvent, useMemo, useState } from "react";
+import {
+  ExternalLink,
+  FolderKanban,
+  ImageIcon,
+  Loader2,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  X,
+} from "lucide-react";
+import { FaGithub } from "react-icons/fa";
+import Sidebar from "@/components/admin/Sidebar";
+import Modal from "@/ui/Modal";
+import { useProjects } from "@/hooks/useProjects";
+import { createProject, deleteProject, type Project, type ProjectPayload, updateProject, } from "@/services/project.service";
 
-// const API_URL = process.env.NEXT_PUBLIC_API_URL;
+type ProjectForm = Omit<ProjectPayload, "tech"> & { tech: string };
 
-// interface Project {
-//   _id: string;
-//   title: string;
-//   description: string;
-//   techStack: string[];
-//   image: string;
-//   githubLink?: string;
-//   liveLink?: string;
-// }
+const emptyForm: ProjectForm = {
+  title: "",
+  description: "",
+  image: "",
+  tech: "",
+  github: "",
+  live: "",
+};
 
-// type ProjectFormState = {
-//   title: string;
-//   description: string;
-//   techStack: string;
-//   githubLink: string;
-//   liveLink: string;
-//   imageFile: File | null;
-// };
+const inputClassName =
+  "h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-cyan-400 focus:ring-4 focus:ring-cyan-500/10";
 
-// const emptyForm: ProjectFormState = {
-//   title: "",
-//   description: "",
-//   techStack: "",
-//   githubLink: "",
-//   liveLink: "",
-//   imageFile: null,
-// };
+export default function ProjectManager() {
+  const { projects, loading, error, refresh } = useProjects();
+  const [search, setSearch] = useState("");
+  const [form, setForm] = useState<ProjectForm>(emptyForm);
+  const [editingProject, setEditingProject] = useState<Project | null>(null);
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [projectToDelete, setProjectToDelete] = useState<Project | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [actionError, setActionError] = useState("");
 
-// export default function ProjectManager() {
-//   const [projects, setProjects] = useState<Project[]>([]);
-//   const [loading, setLoading] = useState(true);
-//   const [saving, setSaving] = useState(false);
-//   const [error, setError] = useState("");
+  const filteredProjects = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    if (!query) return projects;
 
-//   const [isModalOpen, setIsModalOpen] = useState(false);
-//   const [editingId, setEditingId] = useState<string | null>(null);
-//   const [form, setForm] = useState<ProjectFormState>(emptyForm);
-//   const [preview, setPreview] = useState<string>("");
+    return projects.filter((project) =>
+      [project.title, project.description, ...project.tech]
+        .join(" ")
+        .toLowerCase()
+        .includes(query),
+    );
+  }, [projects, search]);
 
+  const openCreate = () => {
+    setActionError("");
+    setEditingProject(null);
+    setForm(emptyForm);
+    setIsFormOpen(true);
+  };
 
-// const fetchProjects = useCallback(async () => {
-//   try {
-//     const res = await fetch(`${API_URL}/api/projects`, {
-//       credentials: "include",
-//     });
+  const openEdit = (project: Project) => {
+    setActionError("");
+    setEditingProject(project);
+    setForm({ ...project, tech: project.tech.join(", ") });
+    setIsFormOpen(true);
+  };
 
-//     const data = await res.json();
+  const closeForm = () => {
+    if (!isSaving) {
+      setEditingProject(null);
+      setIsFormOpen(false);
+      setForm(emptyForm);
+      setActionError("");
+    }
+  };
 
-//     setProjects(data.data ?? []);
-//   } catch (error) {
-//     console.error(error);
-//     setError("Failed to load projects");
-//   } finally {
-//     setLoading(false);
-//   }
-// }, [API_URL]);
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setIsSaving(true);
+    setActionError("");
 
-// useEffect(() => {
-//   queueMicrotask(() => {
-//     fetchProjects();
-//   });
-// }, [fetchProjects]);
+    const payload: ProjectPayload = {
+      ...form,
+      tech: form.tech
+        .split(",")
+        .map((item) => item.trim())
+        .filter(Boolean),
+    };
 
-//   const openCreateModal = () => {
-//     setEditingId(null);
-//     setForm(emptyForm);
-//     setPreview("");
-//     setIsModalOpen(true);
-//   };
+    try {
+      if (editingProject?._id) {
+        await updateProject(editingProject._id, payload);
+      } else {
+        await createProject(payload);
+      }
+      await refresh();
+      closeForm();
+    } catch {
+      setActionError("Project could not be saved. Please try again.");
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
-//   const openEditModal = (project: Project) => {
-//     setEditingId(project._id);
-//     setForm({
-//       title: project.title,
-//       description: project.description,
-//       techStack: project.techStack?.join(", ") || "",
-//       githubLink: project.githubLink || "",
-//       liveLink: project.liveLink || "",
-//       imageFile: null,
-//     });
-//     setPreview(project.image);
-//     setIsModalOpen(true);
-//   };
+  const handleDelete = async () => {
+    if (!projectToDelete) return;
 
-//   const closeModal = () => {
-//     setIsModalOpen(false);
-//     setForm(emptyForm);
-//     setPreview("");
-//     setEditingId(null);
-//   };
+    setIsDeleting(true);
+    setActionError("");
+    try {
+      await deleteProject(projectToDelete._id);
+      await refresh();
+      setProjectToDelete(null);
+    } catch {
+      setActionError("Project could not be deleted. Please try again.");
+    } finally {
+      setIsDeleting(false);
+    }
+  };
 
-//   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-//     const file = e.target.files?.[0];
-//     if (!file) return;
-//     setForm((prev) => ({ ...prev, imageFile: file }));
-//     setPreview(URL.createObjectURL(file));
-//   };
+  return (
+    <div className="flex min-h-screen bg-background">
+      <Sidebar />
+      <main className="min-w-0 flex-1 p-5 sm:p-8">
+        <div className="mx-auto max-w-7xl">
+          <header className="mb-8 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+            <div>
+              <div className="mb-3 flex items-center gap-2 text-sm font-medium text-cyan-600">
+                <FolderKanban size={17} /> Content management
+              </div>
+              <h1 className="text-3xl font-bold text-slate-900 sm:text-4xl">
+                Manage <span className="text-cyan-500">Projects</span>
+              </h1>
+              <p className="mt-2 text-slate-500">
+                Create, update, and curate the work shown in your portfolio.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={openCreate}
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-cyan-500 px-5 text-sm font-semibold text-white shadow-lg shadow-cyan-500/25 transition hover:-translate-y-0.5 hover:bg-cyan-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500"
+            >
+              <Plus size={18} /> Add project
+            </button>
+          </header>
 
-//   const handleSubmit = async (e: React.FormEvent) => {
-//     e.preventDefault();
-//     setSaving(true);
-//     setError("");
+          <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+            <div className="flex flex-col gap-4 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="font-semibold text-slate-800">All projects</h2>
+                <p className="mt-1 text-sm text-slate-500">
+                  {projects.length} {projects.length === 1 ? "project" : "projects"} in your portfolio
+                </p>
+              </div>
+              <label className="relative w-full sm:w-72">
+                <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={17} />
+                <input
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Search projects"
+                  className={`${inputClassName} pl-10`}
+                />
+              </label>
+            </div>
 
-//     try {
-//       const body = new FormData();
-//       body.append("title", form.title);
-//       body.append("description", form.description);
-//       body.append(
-//         "techStack",
-//         JSON.stringify(
-//           form.techStack
-//             .split(",")
-//             .map((t) => t.trim())
-//             .filter(Boolean),
-//         ),
-//       );
-//       body.append("githubLink", form.githubLink);
-//       body.append("liveLink", form.liveLink);
-//       if (form.imageFile) body.append("image", form.imageFile);
+            {error && <div className="m-5 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600">{error}</div>}
+            {actionError && <div className="m-5 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600">{actionError}</div>}
 
-//       const url = editingId
-//         ? `${API_URL}/projects/${editingId}`
-//         : `${API_URL}/projects`;
-//       const method = editingId ? "PUT" : "POST";
+            {loading ? (
+              <div className="flex min-h-80 items-center justify-center text-slate-400">
+                <Loader2 className="animate-spin" size={28} />
+              </div>
+            ) : filteredProjects.length === 0 ? (
+              <div className="flex min-h-80 flex-col items-center justify-center px-6 text-center">
+                <div className="mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-cyan-50 text-cyan-500"><FolderKanban size={27} /></div>
+                <h3 className="font-semibold text-slate-800">{search ? "No projects found" : "Your portfolio is ready for its first project"}</h3>
+                <p className="mt-2 max-w-sm text-sm leading-6 text-slate-500">{search ? "Try a different title, technology, or keyword." : "Add a project to showcase your work here and on your public portfolio."}</p>
+                {!search && <button type="button" onClick={openCreate} className="mt-5 text-sm font-semibold text-cyan-600 hover:text-cyan-700">Add your first project</button>}
+              </div>
+            ) : (
+              <div className="grid gap-5 p-5 md:grid-cols-2 xl:grid-cols-3">
+                {filteredProjects.map((project) => (
+                  <article key={project._id} className="group overflow-hidden rounded-2xl border border-slate-200 bg-white transition duration-200 hover:-translate-y-1 hover:shadow-lg">
+                    <div className="relative h-44 overflow-hidden bg-slate-100">
+                      {project.image ? <img src={project.image} alt="" className="h-full w-full object-cover transition duration-300 group-hover:scale-105" /> : <div className="grid h-full place-items-center text-slate-400"><ImageIcon size={28} /></div>}
+                      <div className="absolute right-3 top-3 flex gap-1.5 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100">
+                        <button type="button" onClick={() => openEdit(project)} aria-label={`Edit ${project.title}`} className="grid h-9 w-9 place-items-center rounded-lg bg-white text-slate-600 shadow-sm transition hover:text-cyan-600"><Pencil size={16} /></button>
+                        <button type="button" onClick={() => setProjectToDelete(project)} aria-label={`Delete ${project.title}`} className="grid h-9 w-9 place-items-center rounded-lg bg-white text-slate-600 shadow-sm transition hover:text-red-600"><Trash2 size={16} /></button>
+                      </div>
+                    </div>
+                    <div className="p-4">
+                      <h3 className="truncate font-semibold text-slate-800">{project.title}</h3>
+                      <p className="mt-2 line-clamp-2 min-h-10 text-sm leading-5 text-slate-500">{project.description}</p>
+                      <div className="mt-4 flex flex-wrap gap-1.5">{project.tech.slice(0, 4).map((tech) => <span key={tech} className="rounded-md bg-cyan-50 px-2 py-1 text-xs font-medium text-cyan-700">{tech}</span>)}</div>
+                      <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-3">
+                        <div className="flex gap-3 text-slate-400">
+                          {project.github && <a href={project.github} target="_blank" rel="noreferrer" aria-label={`Open ${project.title} on GitHub`} className="transition hover:text-slate-700"><FaGithub size={18} /></a>}
+                          {project.live && <a href={project.live} target="_blank" rel="noreferrer" aria-label={`Open ${project.title} live site`} className="transition hover:text-cyan-600"><ExternalLink size={18} /></a>}
+                        </div>
+                        <button type="button" onClick={() => openEdit(project)} className="text-sm font-semibold text-cyan-600 hover:text-cyan-700">Edit project</button>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      </main>
 
-//       const res = await fetch(url, { method, credentials: "include", body });
-//       if (!res.ok) throw new Error("Could not save project");
+      <Modal
+        isOpen={isFormOpen}
+        onClose={closeForm}
+        labelledBy="project-form-title"
+        overlayClassName="items-end p-0 sm:items-center sm:p-5"
+        contentClassName="max-h-[92vh] max-w-2xl overflow-y-auto rounded-t-3xl sm:rounded-3xl"
+      >
+              <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white px-6 py-5">
+                <div><h2 id="project-form-title" className="text-lg font-bold text-slate-900">{editingProject ? "Edit project" : "Add a project"}</h2><p className="mt-1 text-sm text-slate-500">Portfolio details shown to visitors.</p></div>
+                <button type="button" onClick={closeForm} aria-label="Close project form" className="grid h-9 w-9 place-items-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"><X size={20} /></button>
+              </div>
+              <form onSubmit={handleSubmit} className="space-y-5 p-6">
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <FormField label="Project title"><input required value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} placeholder="E-commerce dashboard" className={inputClassName} /></FormField>
+                  <FormField label="Cover image URL"><input value={form.image} onChange={(event) => setForm({ ...form, image: event.target.value })} placeholder="https://..." className={inputClassName} /></FormField>
+                </div>
+                {form.image && <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50"><img src={form.image} alt="Preview" className="h-44 w-full object-cover" /></div>}
+                <FormField label="Description"><textarea required rows={4} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} placeholder="What problem does this project solve?" className="w-full rounded-xl border border-slate-200 bg-white p-3.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-cyan-400 focus:ring-4 focus:ring-cyan-500/10" /></FormField>
+                <FormField label="Technology stack" hint="Separate technologies with commas."><input value={form.tech} onChange={(event) => setForm({ ...form, tech: event.target.value })} placeholder="Next.js, TypeScript, MongoDB" className={inputClassName} /></FormField>
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <FormField label="GitHub URL"><input type="url" value={form.github} onChange={(event) => setForm({ ...form, github: event.target.value })} placeholder="https://github.com/..." className={inputClassName} /></FormField>
+                  <FormField label="Live URL"><input type="url" value={form.live} onChange={(event) => setForm({ ...form, live: event.target.value })} placeholder="https://..." className={inputClassName} /></FormField>
+                </div>
+                <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end"><button type="button" onClick={closeForm} className="h-11 rounded-xl px-5 text-sm font-semibold text-slate-600 transition hover:bg-slate-100">Cancel</button><button disabled={isSaving} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-cyan-500 px-5 text-sm font-semibold text-white transition hover:bg-cyan-600 disabled:cursor-not-allowed disabled:opacity-60">{isSaving && <Loader2 className="animate-spin" size={17} />}{isSaving ? "Saving..." : editingProject ? "Save changes" : "Create project"}</button></div>
+              </form>
+      </Modal>
 
-//       await fetchProjects();
-//       closeModal();
-//     } catch (err: unknown) {
-//       setError(err instanceof Error ? err.message : "Something went wrong");
-//     } finally {
-//       setSaving(false);
-//     }
-//   };
+      <Modal
+        isOpen={Boolean(projectToDelete)}
+        onClose={() => !isDeleting && setProjectToDelete(null)}
+        labelledBy="delete-project-title"
+        overlayClassName="z-[60]"
+        contentClassName="p-6"
+      >
+        {projectToDelete && (
+          <>
+              <div className="grid h-12 w-12 place-items-center rounded-2xl bg-red-50 text-red-600"><Trash2 size={22} /></div>
+              <h2 id="delete-project-title" className="mt-5 text-xl font-bold text-slate-900">Delete {projectToDelete.title}?</h2>
+              <p className="mt-2 text-sm leading-6 text-slate-500">This will permanently remove the project from your portfolio. This action cannot be undone.</p>
+              <div className="mt-6 flex justify-end gap-3"><button type="button" disabled={isDeleting} onClick={() => setProjectToDelete(null)} className="h-10 rounded-xl px-4 text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button><button type="button" disabled={isDeleting} onClick={handleDelete} className="inline-flex h-10 items-center gap-2 rounded-xl bg-red-600 px-4 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60">{isDeleting && <Loader2 className="animate-spin" size={16} />}Delete project</button></div>
+          </>
+        )}
+      </Modal>
+    </div>
+  );
+}
 
-//   const handleDelete = async (id: string) => {
-//     if (!confirm("Delete this project? This cannot be undone.")) return;
-//     try {
-//       await fetch(`${API_URL}/projects/${id}`, {
-//         method: "DELETE",
-//         credentials: "include",
-//       });
-//       setProjects((prev) => prev.filter((p) => p._id !== id));
-//     } catch {
-//       setError("Failed to delete project");
-//     }
-//   };
-
-//   return (
-//     <section className="rounded-3xl mt-20 border border-white/70 bg-white/80 p-6 shadow-[0_20px_60px_rgba(0,168,232,0.12)] backdrop-blur-xl">
-//       <div className="mb-6 flex items-center justify-between">
-//         <div className="flex items-center gap-3">
-//           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#00a8e8]/10 text-[#00a8e8]">
-//             <FolderKanban size={22} />
-//           </div>
-//           <div>
-//             <h2 className="text-xl font-bold text-slate-800">Projects</h2>
-//             <p className="text-sm text-slate-500">
-//               {projects.length} published
-//             </p>
-//           </div>
-//         </div>
-
-//         <button
-//           onClick={openCreateModal}
-//           className="flex items-center gap-2 rounded-full bg-[#00a8e8] px-5 py-2.5 font-semibold text-white shadow-[0_10px_30px_rgba(0,168,232,0.35)] transition hover:-translate-y-1"
-//         >
-//           <Plus size={18} />
-//           Add project
-//         </button>
-//       </div>
-
-//       {error && (
-//         <div className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-600">
-//           {error}
-//         </div>
-//       )}
-
-//       {loading ? (
-//         <div className="flex items-center justify-center py-16 text-slate-400">
-//           <Loader2 className="animate-spin" size={28} />
-//         </div>
-//       ) : projects.length === 0 ? (
-//         <div className="rounded-2xl bg-[#f8fbff] p-10 text-center text-slate-500">
-//           No projects yet. Add your first one.
-//         </div>
-//       ) : (
-//         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-//           {projects.map((project) => (
-//             <div
-//               key={project._id}
-//               className="group overflow-hidden rounded-2xl border border-slate-100 bg-white transition hover:-translate-y-1 hover:shadow-lg"
-//             >
-//               <div className="relative h-40 w-full bg-[#f8fbff]">
-//                 {project.image && (
-//                   <Image
-//                     src={project.image}
-//                     alt={project.title}
-//                     fill
-//                     className="object-cover"
-//                   />
-//                 )}
-//               </div>
-
-//               <div className="p-4">
-//                 <h3 className="font-semibold text-slate-800">
-//                   {project.title}
-//                 </h3>
-//                 <p className="mt-1 line-clamp-2 text-sm text-slate-500">
-//                   {project.description}
-//                 </p>
-
-//                 <div className="mt-3 flex flex-wrap gap-1.5">
-//                   {project.techStack?.slice(0, 4).map((tech) => (
-//                     <span
-//                       key={tech}
-//                       className="rounded-full bg-[#00a8e8]/10 px-2.5 py-1 text-xs font-medium text-[#00a8e8]"
-//                     >
-//                       {tech}
-//                     </span>
-//                   ))}
-//                 </div>
-
-//                 <div className="mt-4 flex items-center justify-between">
-//                   <div className="flex items-center gap-3 text-slate-400">
-//                     {project.githubLink && (
-//                       <a
-//                         href={project.githubLink}
-//                         target="_blank"
-//                         rel="noreferrer"
-//                       >
-//                         <FaGithub size={17} className="hover:text-slate-700" />
-//                       </a>
-//                     )}
-//                     {project.liveLink && (
-//                       <a
-//                         href={project.liveLink}
-//                         target="_blank"
-//                         rel="noreferrer"
-//                       >
-//                         <ExternalLink
-//                           size={17}
-//                           className="hover:text-slate-700"
-//                         />
-//                       </a>
-//                     )}
-//                   </div>
-
-//                   <div className="flex items-center gap-2">
-//                     <button
-//                       onClick={() => openEditModal(project)}
-//                       className="rounded-lg p-2 text-slate-500 transition hover:bg-[#00a8e8]/10 hover:text-[#00a8e8]"
-//                     >
-//                       <Pencil size={16} />
-//                     </button>
-//                     <button
-//                       onClick={() => handleDelete(project._id)}
-//                       className="rounded-lg p-2 text-slate-500 transition hover:bg-red-50 hover:text-red-500"
-//                     >
-//                       <Trash2 size={16} />
-//                     </button>
-//                   </div>
-//                 </div>
-//               </div>
-//             </div>
-//           ))}
-//         </div>
-//       )}
-
-//       {isModalOpen && (
-//         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-//           <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl bg-white p-6 sm:p-8">
-//             <div className="mb-6 flex items-center justify-between">
-//               <h3 className="text-xl font-bold text-slate-900">
-//                 {editingId ? "Edit project" : "Add project"}
-//               </h3>
-//               <button
-//                 onClick={closeModal}
-//                 className="text-slate-400 hover:text-slate-700"
-//               >
-//                 <X size={22} />
-//               </button>
-//             </div>
-
-//             <form onSubmit={handleSubmit} className="space-y-4">
-//               <div>
-//                 <label className="mb-1.5 block text-sm font-medium text-slate-700">
-//                   Title
-//                 </label>
-//                 <input
-//                   required
-//                   value={form.title}
-//                   onChange={(e) => setForm({ ...form, title: e.target.value })}
-//                   className="h-11 w-full rounded-xl border border-slate-200 px-4 outline-none focus:border-[#00a8e8] focus:ring-2 focus:ring-[#00a8e8]/20"
-//                 />
-//               </div>
-
-//               <div>
-//                 <label className="mb-1.5 block text-sm font-medium text-slate-700">
-//                   Description
-//                 </label>
-//                 <textarea
-//                   required
-//                   rows={3}
-//                   value={form.description}
-//                   onChange={(e) =>
-//                     setForm({ ...form, description: e.target.value })
-//                   }
-//                   className="w-full rounded-xl border border-slate-200 p-4 outline-none focus:border-[#00a8e8] focus:ring-2 focus:ring-[#00a8e8]/20"
-//                 />
-//               </div>
-
-//               <div>
-//                 <label className="mb-1.5 block text-sm font-medium text-slate-700">
-//                   Tech stack (comma separated)
-//                 </label>
-//                 <input
-//                   value={form.techStack}
-//                   onChange={(e) =>
-//                     setForm({ ...form, techStack: e.target.value })
-//                   }
-//                   placeholder="React, Node.js, MongoDB"
-//                   className="h-11 w-full rounded-xl border border-slate-200 px-4 outline-none focus:border-[#00a8e8] focus:ring-2 focus:ring-[#00a8e8]/20"
-//                 />
-//               </div>
-
-//               <div className="grid grid-cols-2 gap-3">
-//                 <div>
-//                   <label className="mb-1.5 block text-sm font-medium text-slate-700">
-//                     GitHub link
-//                   </label>
-//                   <input
-//                     value={form.githubLink}
-//                     onChange={(e) =>
-//                       setForm({ ...form, githubLink: e.target.value })
-//                     }
-//                     className="h-11 w-full rounded-xl border border-slate-200 px-4 outline-none focus:border-[#00a8e8] focus:ring-2 focus:ring-[#00a8e8]/20"
-//                   />
-//                 </div>
-//                 <div>
-//                   <label className="mb-1.5 block text-sm font-medium text-slate-700">
-//                     Live link
-//                   </label>
-//                   <input
-//                     value={form.liveLink}
-//                     onChange={(e) =>
-//                       setForm({ ...form, liveLink: e.target.value })
-//                     }
-//                     className="h-11 w-full rounded-xl border border-slate-200 px-4 outline-none focus:border-[#00a8e8] focus:ring-2 focus:ring-[#00a8e8]/20"
-//                   />
-//                 </div>
-//               </div>
-
-//               <div>
-//                 <label className="mb-1.5 block text-sm font-medium text-slate-700">
-//                   Image
-//                 </label>
-//                 {preview && (
-//                   <div className="relative mb-3 h-36 w-full overflow-hidden rounded-xl bg-[#f8fbff]">
-//                     <Image
-//                       src={preview}
-//                       alt="preview"
-//                       fill
-//                       className="object-cover"
-//                     />
-//                   </div>
-//                 )}
-//                 <input
-//                   type="file"
-//                   accept="image/*"
-//                   onChange={handleImageChange}
-//                   className="block w-full text-sm text-slate-500 file:mr-4 file:rounded-full file:border-0 file:bg-[#00a8e8]/10 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-[#00a8e8]"
-//                 />
-//               </div>
-
-//               <button
-//                 disabled={saving}
-//                 className="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#00a8e8] font-semibold text-white shadow-[0_10px_30px_rgba(0,168,232,0.35)] transition hover:-translate-y-1 disabled:opacity-50"
-//               >
-//                 {saving ? <Loader2 className="animate-spin" size={20} /> : null}
-//                 {saving
-//                   ? "Saving..."
-//                   : editingId
-//                     ? "Update project"
-//                     : "Create project"}
-//               </button>
-//             </form>
-//           </div>
-//         </div>
-//       )}
-//     </section>
-//   );
-// }
+function FormField({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+  return <label className="block"><span className="mb-1.5 block text-sm font-medium text-slate-700">{label}</span>{children}{hint && <span className="mt-1.5 block text-xs text-slate-400">{hint}</span>}</label>;
+}

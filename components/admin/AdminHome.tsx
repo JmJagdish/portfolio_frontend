@@ -4,32 +4,29 @@ import { ArrowRight, UserPlus, LogIn } from "lucide-react";
 
 export default function AdminPage() {
   return (
-    <main className="relative min-h-screen overflow-hidden bg-[#f8fbff] flex items-center justify-center px-5 py-10">
+    <main className="relative min-h-screen bg-background overflow-hidden  flex">
       {/* Background Glow */}
-
-      <div className="absolute left-1/2 top-0 h-96 w-96 -translate-x-1/2 rounded-full bg-[#00a8e8]/20 blur-3xl" />
-
-      <div className="relative grid w-full max-w-6xl grid-cols-1 overflow-hidden rounded-3xl border border-white/70 bg-white/80 shadow-[0_20px_60px_rgba(0,168,232,0.15)] backdrop-blur-xl lg:grid-cols-2">
+      <div className="relative grid w-full grid-cols-1 overflow-hidden bg-background backdrop-blur-xl lg:grid-cols-2">
         {/* Left Image Section */}
 
-        <div className="flex flex-col items-center justify-center bg-[#f8fbff] p-8 sm:p-12">
-          <div className="relative h-72 w-72 sm:h-96 sm:w-96">
+        <div className="flex flex-col items-center justify-center bg-background p-8 sm:p-12">
+          <div className="relative h-72 w-72 sm:h-96 sm:w-96 rounded-3xl">
             <Image
               src="/admin/admin.png"
               alt="Admin Login"
               fill
               priority
               sizes="400px"
-              className="object-contain"
+              className="object-contain rounded-3xl"
             />
           </div>
 
-          <h2 className="mt-6 text-center text-2xl font-bold text-slate-900 sm:text-3xl">
+          <h2 className="mt-6 text-center text-2xl font-bold text-text-primary sm:text-3xl">
             Manage your portfolio
-            <span className="text-[#00a8e8]">easily</span>
+            <span className="text-primary"> easily</span>
           </h2>
 
-          <p className="mt-3 max-w-sm text-center text-slate-500">
+          <p className="mt-3 max-w-sm text-center text-text-secondary">
             Access your admin panel to manage projects, messages and content.
           </p>
         </div>

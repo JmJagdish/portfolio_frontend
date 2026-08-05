@@ -5,9 +5,10 @@ import {
   Mail,
   FolderKanban,
   TrendingUp,
-  Eye,
-  Settings,
+  Eye
 } from "lucide-react";
+import Sidebar from "@/components/admin/Sidebar";
+import AuthGuard from "@/components/admin/AuthGuard";
 
 const stats = [
   {
@@ -56,8 +57,10 @@ const recentMessages = [
 
 export default function AdminDashboard() {
   return (
-    <section className="min-h-screen bg-[#f8fbff] p-5 sm:p-8">
-      <div className="mx-auto max-w-7xl">
+    <AuthGuard><div className="flex min-h-screen bg-[#f8fbff]">
+      <Sidebar />
+      <section className="min-w-0 flex-1 p-5 sm:p-8">
+        <div className="mx-auto max-w-7xl">
         {/* Header */}
 
         <div className="mb-10 flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
@@ -70,11 +73,6 @@ export default function AdminDashboard() {
               Manage your portfolio data and activities
             </p>
           </div>
-
-          <button className="flex items-center gap-2 rounded-full bg-[#00a8e8] px-6 py-3 font-semibold text-white shadow-[0_10px_30px_rgba(0,168,232,0.35)] transition hover:-translate-y-1">
-            <Settings size={18} />
-            Settings
-          </button>
         </div>
 
         {/* Stats */}
@@ -130,7 +128,8 @@ export default function AdminDashboard() {
             ))}
           </div>
         </div>
-      </div>
-    </section>
+        </div>
+      </section>
+    </div></AuthGuard>
   );
 }
