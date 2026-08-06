@@ -7,4 +7,20 @@ const api = axios.create({
   },
 });
 
+// Attach JWT token to every request
+api.interceptors.request.use(
+  (config) => {
+    if (typeof window !== "undefined") {
+      const token = localStorage.getItem("admin_token");
+
+      if (token) {
+        config.headers.Authorization = `Bearer ${token}`;
+      }
+    }
+
+    return config;
+  },
+  (error) => Promise.reject(error),
+);
+
 export default api;

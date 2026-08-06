@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
+import Sidebar from "./Sidebar";
 import {
   Eye,
   EyeOff,
@@ -15,6 +16,9 @@ import {
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
+import Link from "next/link";
+import { loginAdmin } from "@/services/adminServices/admin.service";
+import { saveAdminSession } from "@/lib/auth";
 
 const loginSchema = z.object({
   email: z.string().trim().email("Enter valid email"),
@@ -47,21 +51,9 @@ export default function Login() {
       setLoading(true);
       setServerError("");
 
-      const response = await fetch("/api/admin/login", {
-        method: "POST",
-
-        headers: {
-          "Content-Type": "application/json",
-        },
-
-        body: JSON.stringify(data),
-      });
-
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(result.message || "Login failed");
-      }
+      const result = await loginAdmin(data);
+      if (!result?.token || !result.admin) throw new Error("The server returned an invalid login response");
+      saveAdminSession(result.token, result.admin);
 
       router.replace("/admin/dashboard");
     } catch (error: unknown) {
@@ -76,11 +68,12 @@ export default function Login() {
   };
 
   return (
-    <main className="min-h-screen bg-[#f8fbff] flex items-center justify-center px-5 py-4">
-      <div className="relative w-full max-w-6xl grid lg:grid-cols-2 overflow-hidden rounded-3xl bg-white shadow-[0_20px_70px_rgba(0,168,232,0.18)]">
+    <main className="min-h-screen w-full bg-background flex">
+      <Sidebar />
+      <div className="relative w-full grid lg:grid-cols-2 justify-center overflow-hidden bg-background">
         {/* IMAGE */}
 
-        <div className="lg:block relative min-h-152.5">
+        <div className="lg:block relative hidden min-h-152.5">
           <Image
             src="/admin/admin-login1.png"
             alt="admin login"
@@ -203,6 +196,13 @@ export default function Login() {
                 />
               </button>
             </form>
+
+            <p className="mt-6 text-center text-sm text-slate-500">
+              Need an administrator account?{" "}
+              <Link href="/admin/register" className="font-semibold text-[#00a8e8] hover:underline">
+                Create one
+              </Link>
+            </p>
 
             <div className="mt-8 flex items-center justify-center gap-2 text-sm text-slate-500">
               <ShieldCheck size={18} className="text-[#00a8e8]" />
